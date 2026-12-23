@@ -120,9 +120,12 @@
         // Ici, rien n'est appelé à l'ouverture : le vrai lien Supabase (après `#u=`, jamais envoyé au serveur de
         // cette page) n'est suivi qu'au TOUCHER du bouton. Seuls nos projets Supabase sont acceptés (pas de
         // redirection ouverte).
+        // 23/12/2026 (TS-008) : même page pour l'e-mail « Confirme ton adresse » (type `signup`), mêmes garde-fous ;
+        // seuls les textes changent. Le type sert aussi à choisir le message d'erreur d'un lien abîmé.
         var ALLOWED_HOSTS = ['ocfzcljrurqseguyiuuk.supabase.co', 'btmklnzgaabesvzqbxue.supabase.co'];
+        var ALLOWED_TYPES = ['recovery', 'signup'];
 
-        function extractVerifyUrl(hash) {
+        function decodeTarget(hash) {
             var raw = (hash || '').replace(/^#/, '');
             if (raw.indexOf('u=') !== 0) return null;
             var value = raw.slice(2).replace(/&amp;/g, '&');
@@ -130,14 +133,22 @@
             for (var i = 0; i < 3 && /^https?%3a/i.test(value); i++) {
                 try { value = decodeURIComponent(value); } catch (e) { return null; }
             }
-            var url;
-            try { url = new URL(value); } catch (e) { return null; }
-            if (url.protocol !== 'https:') return null;
-            if (ALLOWED_HOSTS.indexOf(url.hostname) === -1) return null;
-            if (url.pathname !== '/auth/v1/verify') return null;
-            if (!url.searchParams.get('token')) return null;
-            if (url.searchParams.get('type') !== 'recovery') return null;
-            return url.toString();
+            try { return new URL(value); } catch (e) { return null; }
+        }
+
+        // { url, type } si le lien est un vrai lien de nos projets Supabase, sinon { url: null, type } (type deviné
+        // pour le message d'erreur, `recovery` par défaut : c'est le seul lien que les anciens e-mails portent).
+        function extractVerifyUrl(hash) {
+            var url = decodeTarget(hash);
+            var guessed = url && url.searchParams.get('type') === 'signup' ? 'signup' : 'recovery';
+            if (!url) return { url: null, type: guessed };
+            if (url.protocol !== 'https:') return { url: null, type: guessed };
+            if (ALLOWED_HOSTS.indexOf(url.hostname) === -1) return { url: null, type: guessed };
+            if (url.pathname !== '/auth/v1/verify') return { url: null, type: guessed };
+            if (!url.searchParams.get('token')) return { url: null, type: guessed };
+            var type = url.searchParams.get('type');
+            if (ALLOWED_TYPES.indexOf(type) === -1) return { url: null, type: guessed };
+            return { url: url.toString(), type: type };
         }
 
         var TEXTS = {
@@ -147,7 +158,15 @@
                 go: 'Continuer',
                 hint: "Tu as la nouvelle version de l'app ? Tape plutôt le code de l'e-mail dans TailorSage.",
                 errorTitle: '❌ Lien incomplet',
-                errorText: "Ce lien ne peut pas être ouvert. Dans l'app TailorSage, touche « Mot de passe oublié ? » pour recevoir un nouvel e-mail."
+                errorText: "Ce lien ne peut pas être ouvert. Dans l'app TailorSage, touche « Mot de passe oublié ? » pour recevoir un nouvel e-mail.",
+                pageTitle: 'Nouveau mot de passe',
+                signupPageTitle: 'Confirmer ton adresse',
+                signupReadyTitle: 'Confirmer ton adresse',
+                signupReadyText: 'Touche le bouton pour confirmer ton adresse.',
+                signupGo: 'Confirmer',
+                signupHint: "L'appli TailorSage est ouverte sur l'étape du code ? Tape plutôt le code de l'e-mail.",
+                signupErrorTitle: '❌ Lien incomplet',
+                signupErrorText: "Ce lien ne peut pas être ouvert. Retourne dans l'appli TailorSage et connecte-toi : si ton adresse n'est pas encore confirmée, l'appli te le dira et tu pourras renvoyer un code."
             },
             en: {
                 readyTitle: 'Choose a new password',
@@ -155,7 +174,15 @@
                 go: 'Continue',
                 hint: 'Have the new version of the app? Type the code from the email in TailorSage instead.',
                 errorTitle: '❌ Incomplete link',
-                errorText: 'This link can’t be opened. In the TailorSage app, tap “Forgot password?” to get a new email.'
+                errorText: 'This link can’t be opened. In the TailorSage app, tap “Forgot password?” to get a new email.',
+                pageTitle: 'New password',
+                signupPageTitle: 'Confirm your email',
+                signupReadyTitle: 'Confirm your email',
+                signupReadyText: 'Tap the button to confirm your email.',
+                signupGo: 'Confirm',
+                signupHint: 'Is the TailorSage app open on the code step? Type the code from the email instead.',
+                signupErrorTitle: '❌ Incomplete link',
+                signupErrorText: 'This link can’t be opened. Go back to the TailorSage app and sign in: if your email isn’t confirmed yet, the app will tell you and you’ll be able to resend a code.'
             },
             es: {
                 readyTitle: 'Elige una nueva contraseña',
@@ -163,7 +190,15 @@
                 go: 'Continuar',
                 hint: '¿Tienes la nueva versión de la app? Mejor escribe el código del correo en TailorSage.',
                 errorTitle: '❌ Enlace incompleto',
-                errorText: 'Este enlace no se puede abrir. En la app TailorSage, toca «¿Contraseña olvidada?» para recibir un nuevo correo.'
+                errorText: 'Este enlace no se puede abrir. En la app TailorSage, toca «¿Contraseña olvidada?» para recibir un nuevo correo.',
+                pageTitle: 'Nueva contraseña',
+                signupPageTitle: 'Confirma tu correo',
+                signupReadyTitle: 'Confirma tu correo',
+                signupReadyText: 'Toca el botón para confirmar tu correo.',
+                signupGo: 'Confirmar',
+                signupHint: '¿Tienes la app TailorSage abierta en el paso del código? Mejor escribe el código del correo.',
+                signupErrorTitle: '❌ Enlace incompleto',
+                signupErrorText: 'Este enlace no se puede abrir. Vuelve a la app TailorSage e inicia sesión: si tu correo aún no está confirmado, la app te lo dirá y podrás reenviar un código.'
             },
             it: {
                 readyTitle: 'Scegli una nuova password',
@@ -171,36 +206,58 @@
                 go: 'Continua',
                 hint: "Hai la nuova versione dell'app? Inserisci piuttosto il codice dell'e-mail in TailorSage.",
                 errorTitle: '❌ Link incompleto',
-                errorText: "Questo link non si può aprire. Nell'app TailorSage, tocca «Password dimenticata?» per ricevere una nuova e-mail."
+                errorText: "Questo link non si può aprire. Nell'app TailorSage, tocca «Password dimenticata?» per ricevere una nuova e-mail.",
+                pageTitle: 'Nuova password',
+                signupPageTitle: 'Conferma il tuo indirizzo e-mail',
+                signupReadyTitle: 'Conferma il tuo indirizzo e-mail',
+                signupReadyText: 'Tocca il pulsante per confermare il tuo indirizzo e-mail.',
+                signupGo: 'Conferma',
+                signupHint: "L'app TailorSage è aperta sulla schermata del codice? Inserisci piuttosto il codice dell'e-mail.",
+                signupErrorTitle: '❌ Link incompleto',
+                signupErrorText: "Questo link non si può aprire. Torna all'app TailorSage e accedi: se il tuo indirizzo e-mail non è ancora confermato, l'app te lo dirà e potrai inviare di nuovo il codice."
             }
         };
 
+        // Textes du lien `signup` : mêmes emplacements, clés préfixées `signup` (ex. `signupGo` remplace `go`).
+        function textFor(texts, key, type) {
+            if (type === 'signup') {
+                var signupKey = 'signup' + key.charAt(0).toUpperCase() + key.slice(1);
+                if (texts[signupKey]) return texts[signupKey];
+            }
+            return texts[key];
+        }
+
         (function() {
-            if (typeof window === 'undefined') return;
+            if (typeof window === 'undefined' || typeof document === 'undefined') return;
             var lang = ((navigator.language || 'fr').slice(0, 2)).toLowerCase();
             var texts = TEXTS[lang] || TEXTS.fr;
             document.documentElement.lang = TEXTS[lang] ? lang : 'fr';
-            var nodes = document.querySelectorAll('[data-t]');
-            for (var i = 0; i < nodes.length; i++) {
-                var key = nodes[i].getAttribute('data-t');
-                if (texts[key]) nodes[i].textContent = texts[key];
-            }
 
             var target = extractVerifyUrl(window.location.hash);
             // Le jeton ne reste pas dans la barre d'adresse ni l'historique.
             if (window.location.hash && window.history.replaceState) {
                 window.history.replaceState(null, '', window.location.pathname);
             }
-            if (target) {
+
+            var nodes = document.querySelectorAll('[data-t]');
+            for (var i = 0; i < nodes.length; i++) {
+                var value = textFor(texts, nodes[i].getAttribute('data-t'), target.type);
+                if (value) nodes[i].textContent = value;
+            }
+            document.title = 'TailorSage — ' + textFor(texts, 'pageTitle', target.type);
+
+            if (target.url) {
                 document.getElementById('ready').style.display = 'block';
                 document.getElementById('go').addEventListener('click', function(e) {
                     e.preventDefault();
-                    window.location.assign(target);
+                    window.location.assign(target.url);
                 });
             } else {
                 document.getElementById('error').style.display = 'block';
             }
         })();
+
+        if (typeof module !== 'undefined') module.exports = { extractVerifyUrl: extractVerifyUrl, textFor: textFor, TEXTS: TEXTS };
     </script>
 </body>
 </html>
